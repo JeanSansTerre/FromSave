@@ -52,15 +52,26 @@ def main() -> None:
     QApplication.setHighDpiScaleFactorRoundingPolicy(
         Qt.HighDpiScaleFactorRoundingPolicy.PassThrough
     )
+    # Needed because the embedded browser (used only for web video links) is created after
+    # the application, on demand, to keep start-up fast.
+    QApplication.setAttribute(Qt.ApplicationAttribute.AA_ShareOpenGLContexts)
     app = QApplication(sys.argv)
     app.setApplicationName("FromSave Manager")
-    app.setWindowIcon(QIcon(str(app_paths.bundled_dir() / "fromsave.ico")))
+    # The PNG always loads (the .ico needs Qt's ico image plugin, which can be missing from a
+    # build); an icon that fails to load leaves the taskbar button blank.
+    icon = QIcon()
+    for name in ("fromsave.png", "fromsave.ico"):
+        icon.addFile(str(app_paths.bundled_dir() / name))
+        if not icon.isNull():
+            break
+    app.setWindowIcon(icon)
 
     font = app.font()
     font.setPointSize(10)
     app.setFont(font)
 
     window = MainWindow()
+    window.setWindowIcon(icon)
     window.status_bar.showMessage("Logging started.", 5000)
     window.show()
 

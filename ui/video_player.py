@@ -1,3 +1,4 @@
+import importlib.util
 from pathlib import Path
 from typing import Optional
 
@@ -15,11 +16,11 @@ try:
 except ImportError:
     _HAS_MULTIMEDIA = False
 
+# The embedded browser is heavy (it loads Chromium), so it is only imported and created when
+# a web video is actually played. Here we just check that it is installed.
 try:
-    from PySide6.QtWebEngineCore import QWebEngineSettings
-    from PySide6.QtWebEngineWidgets import QWebEngineView
-    _HAS_WEBENGINE = True
-except ImportError:
+    _HAS_WEBENGINE = importlib.util.find_spec("PySide6.QtWebEngineWidgets") is not None
+except (ImportError, ValueError):
     _HAS_WEBENGINE = False
 
 _UI_DIR = Path(__file__).parent
@@ -127,15 +128,10 @@ class InlineVideoPlayer(QWidget):
 
         self._stack.addWidget(self._video_container)  # index 0: local
 
-        if _HAS_WEBENGINE:
-            self._web_view = QWebEngineView()
-            self._web_view.settings().setAttribute(
-                QWebEngineSettings.WebAttribute.FullScreenSupportEnabled, True
-            )
-            self._web_view.page().fullScreenRequested.connect(self._on_web_fullscreen_requested)
-        else:
-            self._web_view = QWidget()
-            self._web_view.setStyleSheet("background: #000;")
+        # Index 1 is a black placeholder until the first web video needs the real browser.
+        self._web_real = False
+        self._web_view = QWidget()
+        self._web_view.setStyleSheet("background: #000;")
         self._stack.addWidget(self._web_view)  # index 1: web
 
         outer.addWidget(self._stack, 1)
@@ -234,16 +230,38 @@ class InlineVideoPlayer(QWidget):
         else:
             self._load_web(url)
 
+    def _ensure_web_view(self) -> bool:
+        """Create the embedded browser the first time it is needed."""
+        if self._web_real:
+            return True
+        if not _HAS_WEBENGINE:
+            return False
+        try:
+            from PySide6.QtWebEngineCore import QWebEngineSettings
+            from PySide6.QtWebEngineWidgets import QWebEngineView
+        except ImportError:
+            return False
+        view = QWebEngineView()
+        view.settings().setAttribute(QWebEngineSettings.WebAttribute.FullScreenSupportEnabled, True)
+        view.page().fullScreenRequested.connect(self._on_web_fullscreen_requested)
+        placeholder = self._web_view
+        self._stack.insertWidget(1, view)
+        self._stack.removeWidget(placeholder)
+        placeholder.deleteLater()
+        self._web_view = view
+        self._web_real = True
+        return True
+
     def unload(self) -> None:
         self._stop()
-        if _HAS_WEBENGINE:
+        if self._web_real:
             self._web_view.load(QUrl("about:blank"))
         self._url = ""
 
     def _load_local(self, parsed: QUrl) -> None:
         if not _HAS_MULTIMEDIA:
             return
-        if _HAS_WEBENGINE:
+        if self._web_real:
             self._web_view.load(QUrl("about:blank"))
         self._stack.setCurrentIndex(0)
         self._is_web = False
@@ -267,7 +285,7 @@ class InlineVideoPlayer(QWidget):
         self._grab_thumbnail(parsed)
 
     def _load_web(self, url: str) -> None:
-        if not _HAS_WEBENGINE:
+        if not self._ensure_web_view():
             return
         self._stack.setCurrentIndex(1)
         self._is_web = True
@@ -442,7 +460,7 @@ class InlineVideoPlayer(QWidget):
         btn.setIcon(self._icon_fullscreen)
 
     def _open_web_in_browser(self) -> None:
-        if not _HAS_WEBENGINE:
+        if not self._web_real:
             QDesktopServices.openUrl(QUrl(self._url))
             return
         self._web_view.page().runJavaScript(
@@ -465,7 +483,7 @@ class InlineVideoPlayer(QWidget):
         QDesktopServices.openUrl(QUrl(url))
 
     def _set_web_volume(self, v: int) -> None:
-        if not _HAS_WEBENGINE or not self._is_web:
+        if not self._web_real or not self._is_web:
             return
         mute_cmd = "unMute" if v > 0 else "mute"
         self._web_view.page().runJavaScript(

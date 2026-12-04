@@ -4,7 +4,7 @@ import sys
 
 from PyInstaller.utils.hooks import collect_all
 
-datas = [('fromsave.ico', '.')]
+datas = [('fromsave.ico', '.'), ('fromsave.png', '.')]
 # The predefined games (saves/<Game>/game.json). The app copies this folder out next to
 # the executable the first time it starts (see app_paths.migrate_from_bundle).
 import glob
@@ -62,7 +62,7 @@ exe = EXE(
     debug=False,
     bootloader_ignore_signals=False,
     strip=False,
-    upx=True,
+    upx=False,
     console=False,
     disable_windowed_traceback=False,
     argv_emulation=False,
@@ -76,7 +76,7 @@ coll = COLLECT(
     a.datas,
     Tree('ui', prefix='ui', excludes=['__pycache__', '*.py', '*.pyc']),
     strip=False,
-    upx=True,
+    upx=False,
     upx_exclude=[],
     name='FromSave',
 )
