@@ -1,10 +1,11 @@
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (
     QDialog, QVBoxLayout, QHBoxLayout,
-    QPushButton, QListWidget, QInputDialog, QMessageBox,
+    QPushButton, QListWidget, QMessageBox,
 )
 
 import storage
+from ui.text_prompt import ask_text
 
 
 class ProfilesDialog(QDialog):
@@ -69,7 +70,7 @@ class ProfilesDialog(QDialog):
         self._delete_btn.setEnabled(has)
 
     def _on_new(self) -> None:
-        name, ok = QInputDialog.getText(self, "New profile", "Profile name:")
+        name, ok = ask_text(self, "New profile", "Profile name:")
         if not ok or not name.strip():
             return
         try:
@@ -92,7 +93,7 @@ class ProfilesDialog(QDialog):
         if not item:
             return
         old_name = item.text()
-        name, ok = QInputDialog.getText(self, "Rename profile", "New name:", text=old_name)
+        name, ok = ask_text(self, "Rename profile", "New name:", old_name)
         if not ok or not name.strip() or name.strip() == old_name:
             return
         try:

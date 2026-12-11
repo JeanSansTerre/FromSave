@@ -112,7 +112,7 @@ On disk a folder is a directory inside the profile that contains a hidden `.from
 
 ## Keyboard shortcuts
 
-With the slot list focused: **F2** renames the selected slot or folder, **Delete** deletes the selected slot(s) or folder (a folder with slots in it asks first). **Ctrl+Z**, only while the FromSave window is active, undoes the last import, rename, move, new folder or delete (up to 20 steps). Load, Replace and Practice Mode are not covered; the game's save is protected by the automatic backups instead.
+Anywhere in the window (not while typing in a text box): **F2** renames the selected slot or folder, **Delete** deletes the selected slot(s) or folder (a folder with slots in it asks first). **Ctrl+Z**, only while the FromSave window is active, undoes the last import, rename, move, new folder or delete (up to 20 steps). Load, Replace and Practice Mode are not covered; the game's save is protected by the automatic backups instead.
 
 Importing follows the layout other save managers use: for a game saved as a folder, the slot contains what is inside the save folder (for Demon's Souls, the `BLUS...` save directory); for a single save file, the slot is a copy of that file placed directly in the profile, named after the slot. The type is detected from what is actually at the save path, so a wrongly chosen save type no longer makes import fail.
 

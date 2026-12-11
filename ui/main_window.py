@@ -15,7 +15,7 @@ from PySide6.QtGui import (
     QShortcut,
 )
 from PySide6.QtWidgets import (
-    QAbstractItemView, QCheckBox, QComboBox, QDialog, QFileDialog, QFrame, QHBoxLayout,
+    QAbstractItemView, QApplication, QCheckBox, QComboBox, QDialog, QFileDialog, QFrame, QHBoxLayout,
     QInputDialog, QLabel, QLineEdit, QListWidget, QListWidgetItem, QMainWindow, QMenu,
     QMessageBox, QPlainTextEdit, QPushButton, QScrollArea, QSizePolicy, QSplitter,
     QGraphicsOpacityEffect, QStatusBar, QVBoxLayout, QWidget,
@@ -30,6 +30,7 @@ from ui.overlay_window import OverlayWindow
 from ui.profiles_dialog import ProfilesDialog
 from ui.save_path_widgets import split_paths
 from ui.settings_dialog import SettingsDialog
+from ui.text_prompt import ask_text
 from ui.update_flow import UpdateFlow
 from ui.video_player import InlineVideoPlayer
 
@@ -354,10 +355,12 @@ class MainWindow(QMainWindow):
         self.slot_list.setContextMenuPolicy(Qt.CustomContextMenu)
         self.slot_list.customContextMenuRequested.connect(self._on_slot_context_menu)
         self.slot_list.installEventFilter(self)
-        # F2 renames and Delete deletes the selected slot(s) or folder while the list has focus.
-        for key, handler in (("F2", self._rename_selected), ("Delete", self._delete_selected)):
-            sc = QShortcut(QKeySequence(key), self.slot_list)
-            sc.setContext(Qt.WidgetShortcut)
+        # F2 renames and Delete deletes the selected slot(s) or folder, wherever the focus is
+        # in this window (a freshly imported save is selected without the list having focus).
+        # Text boxes keep their own Delete key: Qt does not fire the shortcut for them.
+        for key, handler in (("F2", self._rename_selected), ("Delete", self._delete_selected_key)):
+            sc = QShortcut(QKeySequence(key), self)
+            sc.setContext(Qt.WindowShortcut)
             sc.activated.connect(handler)
         refresh_sc = QShortcut(QKeySequence("Ctrl+R"), self)
         refresh_sc.setContext(Qt.WindowShortcut)
@@ -1100,6 +1103,12 @@ class MainWindow(QMainWindow):
         elif isinstance(entry, storage.SaveSlot):
             self._on_rename_slot()
 
+    def _delete_selected_key(self) -> None:
+        """The Delete key: ignored while a drop-down has focus so it can't delete by accident."""
+        if isinstance(QApplication.focusWidget(), QComboBox):
+            return
+        self._delete_selected()
+
     def _delete_selected(self) -> None:
         """Delete key: the selected slots, or the selected folder."""
         entry = self._selected_entry()
@@ -1157,7 +1166,7 @@ class MainWindow(QMainWindow):
         if self._config.auto_name_imports:
             name = storage.auto_slot_name(cfg.name, profile)
         else:
-            name, ok = QInputDialog.getText(self, "Import Save", "Slot name:")
+            name, ok = ask_text(self, "Import Save", "Slot name:")
             if not ok or not name.strip():
                 return
             try:
@@ -1360,7 +1369,7 @@ class MainWindow(QMainWindow):
         slot = self._selected_slot()
         if slot is None:
             return
-        name, ok = QInputDialog.getText(self, "Rename slot", "New name:", text=slot.name)
+        name, ok = ask_text(self, "Rename slot", "New name:", slot.name)
         if not ok or not name.strip() or name.strip() == slot.name:
             return
         self._rename_current_slot(name.strip())
@@ -1535,7 +1544,7 @@ class MainWindow(QMainWindow):
         if not game or not profile:
             self._notify("No profile selected.")
             return
-        name, ok = QInputDialog.getText(self, "New folder", "Folder name:")
+        name, ok = ask_text(self, "New folder", "Folder name:")
         if not ok or not name.strip():
             return
         try:
@@ -1566,7 +1575,7 @@ class MainWindow(QMainWindow):
         QTimer.singleShot(0, lambda: self._populate_list(select_folder=entry.name))
 
     def _on_rename_folder(self, folder: storage.SaveFolder) -> None:
-        name, ok = QInputDialog.getText(self, "Rename folder", "New name:", text=folder.name)
+        name, ok = ask_text(self, "Rename folder", "New name:", folder.name)
         name = name.strip()
         if not ok or not name or name == folder.name:
             return
