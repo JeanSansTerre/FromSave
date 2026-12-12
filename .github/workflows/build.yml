@@ -25,13 +25,19 @@ jobs:
           python-version: "3.12"
           cache: pip
 
+      - name: Read the version from version.py
+        id: ver
+        shell: pwsh
+        run: |
+          $match = Select-String -Path version.py -Pattern '__version__\s*=\s*"([^"]+)"'
+          "version=$($match.Matches[0].Groups[1].Value)" >> $env:GITHUB_OUTPUT
+
       - name: Check the release tag matches the version in version.py
         if: github.event_name == 'release'
         shell: pwsh
         run: |
           $tag = "${{ github.event.release.tag_name }}".TrimStart("v")
-          $match = Select-String -Path version.py -Pattern '__version__\s*=\s*"([^"]+)"'
-          $ver = $match.Matches[0].Groups[1].Value
+          $ver = "${{ steps.ver.outputs.version }}"
           if ($tag -ne $ver) {
             Write-Error "The release tag is '$tag' but version.py says '$ver'. Fix version.py (or the tag) and publish the release again."
             exit 1
@@ -43,7 +49,7 @@ jobs:
       - name: Build
         run: python -m PyInstaller --clean --noconfirm FromSave.spec
 
-      - name: Add the predefined games and make the zip
+      - name: Add the predefined games
         shell: pwsh
         run: |
           foreach ($game in Get-ChildItem saves -Directory) {
@@ -51,16 +57,21 @@ jobs:
             New-Item -ItemType Directory -Path $target -Force | Out-Null
             Copy-Item "$($game.FullName)/game.json" $target
           }
-          Compress-Archive -Path dist/FromSave/* -DestinationPath FromSave.zip
 
+      # The test download is the app folder itself, named with its version, so there is
+      # only one unzip to do.
       - uses: actions/upload-artifact@v4
         with:
-          name: FromSave-windows
-          path: FromSave.zip
+          name: FromSave-v${{ steps.ver.outputs.version }}-windows
+          path: dist/FromSave
 
+      # The release file must be called exactly FromSave.zip: that is the name the in-app
+      # update check looks for. The version is already shown by the release's tag.
       - name: Attach FromSave.zip to the release
         if: github.event_name == 'release'
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release upload "${{ github.event.release.tag_name }}" FromSave.zip --clobber
+        run: |
+          Compress-Archive -Path dist/FromSave/* -DestinationPath FromSave.zip
+          gh release upload "${{ github.event.release.tag_name }}" FromSave.zip --clobber
