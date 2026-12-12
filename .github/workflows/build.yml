@@ -1,0 +1,66 @@
+name: Build FromSave
+
+# - Every push to a claude/** branch, or a manual run, builds a test version you can
+#   download from the run's "Artifacts" section (no need to build on your own PC).
+# - Publishing a GitHub release builds the app and attaches FromSave.zip to that release
+#   automatically, which is the file the in-app updater downloads.
+on:
+  workflow_dispatch:
+  push:
+    branches: ["claude/**"]
+  release:
+    types: [published]
+
+permissions:
+  contents: write
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Check the release tag matches the version in version.py
+        if: github.event_name == 'release'
+        shell: pwsh
+        run: |
+          $tag = "${{ github.event.release.tag_name }}".TrimStart("v")
+          $match = Select-String -Path version.py -Pattern '__version__\s*=\s*"([^"]+)"'
+          $ver = $match.Matches[0].Groups[1].Value
+          if ($tag -ne $ver) {
+            Write-Error "The release tag is '$tag' but version.py says '$ver'. Fix version.py (or the tag) and publish the release again."
+            exit 1
+          }
+
+      - name: Install dependencies
+        run: python -m pip install -r requirements.txt pyinstaller
+
+      - name: Build
+        run: python -m PyInstaller --clean --noconfirm FromSave.spec
+
+      - name: Add the predefined games and make the zip
+        shell: pwsh
+        run: |
+          foreach ($game in Get-ChildItem saves -Directory) {
+            $target = "dist/FromSave/saves/$($game.Name)"
+            New-Item -ItemType Directory -Path $target -Force | Out-Null
+            Copy-Item "$($game.FullName)/game.json" $target
+          }
+          Compress-Archive -Path dist/FromSave/* -DestinationPath FromSave.zip
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: FromSave-windows
+          path: FromSave.zip
+
+      - name: Attach FromSave.zip to the release
+        if: github.event_name == 'release'
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload "${{ github.event.release.tag_name }}" FromSave.zip --clobber
