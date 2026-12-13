@@ -3,6 +3,7 @@ import ctypes.util
 import logging
 import os
 import sys
+import time
 from functools import partial
 
 from PySide6.QtCore import QObject, Signal
@@ -70,6 +71,41 @@ def _qt_to_pynput(qt_seq: str) -> str | None:
     return "+".join(out)
 
 
+class HoldCombos:
+    """Hotkey combinations that fire again while their keys are held down.
+
+    pynput's own hotkeys fire once per press and ignore the operating system's key
+    auto-repeat, which is why holding "next slot" did nothing. Here the first press fires
+    at once and, while the keys stay down, it fires again at most every `interval` seconds.
+    """
+
+    def __init__(self, interval: float = 0.12, clock=time.monotonic) -> None:
+        self._interval = interval
+        self._clock = clock
+        self._combos: list[tuple[frozenset, object]] = []
+        self._down: set = set()
+        self._last = 0.0
+
+    def add(self, keys, callback) -> None:
+        self._combos.append((frozenset(keys), callback))
+
+    def press(self, key) -> None:
+        fresh = key not in self._down
+        self._down.add(key)
+        now = self._clock()
+        for keys, callback in self._combos:
+            if key in keys and keys <= self._down:
+                if fresh:
+                    self._last = now
+                    callback()
+                elif now - self._last >= self._interval:
+                    self._last = now
+                    callback()
+
+    def release(self, key) -> None:
+        self._down.discard(key)
+
+
 class GlobalHotkeyListener(QObject):
     """Listens for system-wide hotkeys and emits triggered(action) on the Qt thread."""
 
@@ -78,9 +114,13 @@ class GlobalHotkeyListener(QObject):
     def __init__(self, parent=None) -> None:
         super().__init__(parent)
         self._listener = None
+        self._hold_listener = None
 
-    def start(self, hotkeys: dict[str, str]) -> bool:
-        """Listen for {action: Qt key sequence}. Returns False if nothing could be started."""
+    def start(self, hotkeys: dict[str, str], repeat: frozenset = frozenset()) -> bool:
+        """Listen for {action: Qt key sequence}. Returns False if nothing could be started.
+
+        Actions named in `repeat` keep firing while their keys are held down.
+        """
         self.stop()
         if not _AVAILABLE:
             logger.warning("Global hotkeys unavailable because pynput could not be imported")
@@ -90,24 +130,50 @@ class GlobalHotkeyListener(QObject):
             return False
 
         bindings = {}
+        held = {}
         for action, key in hotkeys.items():
             if pk := _qt_to_pynput(key):
-                bindings[pk] = partial(self.triggered.emit, action)
-        if not bindings:
+                target = held if action in repeat else bindings
+                target[pk] = partial(self.triggered.emit, action)
+        if not bindings and not held:
             return False
 
-        try:
-            self._listener = _kb.GlobalHotKeys(bindings)
-            self._listener.daemon = True
-            self._listener.start()
-            logger.info("Global hotkeys started: %s", sorted(bindings))
-            return True
-        except Exception:
-            logger.exception("Failed to start global hotkeys: %s", sorted(bindings))
-            self._listener = None
-            return False
+        started = False
+        if bindings:
+            try:
+                self._listener = _kb.GlobalHotKeys(bindings)
+                self._listener.daemon = True
+                self._listener.start()
+                logger.info("Global hotkeys started: %s", sorted(bindings))
+                started = True
+            except Exception:
+                logger.exception("Failed to start global hotkeys: %s", sorted(bindings))
+                self._listener = None
+        if held:
+            try:
+                combos = HoldCombos()
+                for pk, callback in held.items():
+                    combos.add(_kb.HotKey.parse(pk), callback)
+                self._hold_listener = _kb.Listener(
+                    on_press=lambda k: combos.press(self._hold_listener.canonical(k)),
+                    on_release=lambda k: combos.release(self._hold_listener.canonical(k)),
+                )
+                self._hold_listener.daemon = True
+                self._hold_listener.start()
+                logger.info("Repeating global hotkeys started: %s", sorted(held))
+                started = True
+            except Exception:
+                logger.exception("Failed to start repeating hotkeys: %s", sorted(held))
+                self._hold_listener = None
+        return started
 
     def stop(self) -> None:
+        if self._hold_listener is not None:
+            try:
+                self._hold_listener.stop()
+            except Exception:
+                logger.exception("Failed to stop repeating hotkey listener cleanly")
+            self._hold_listener = None
         if self._listener is not None:
             try:
                 self._listener.stop()

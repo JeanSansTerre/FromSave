@@ -1922,7 +1922,9 @@ class MainWindow(QMainWindow):
             self._overlay_toggle_shortcut.activated.connect(self._toggle_overlay)
 
     def _start_overlay_action_hotkeys(self) -> None:
-        self._overlay_action_hotkeys.start(self._overlay_hotkeys())
+        # Holding next/previous slot keeps scrolling through the saves.
+        self._overlay_action_hotkeys.start(
+            self._overlay_hotkeys(), repeat=frozenset({"next_slot", "prev_slot"}))
 
     def _toggle_overlay(self) -> None:
         if self._overlay.isVisible():
@@ -2034,7 +2036,8 @@ class MainWindow(QMainWindow):
         self.ro_btn.setText(self._ro_btn_text(self.ro_btn.isChecked()))
 
         hotkeys = self._main_hotkeys()
-        started = cfg.global_hotkeys_enabled and self._global_hotkeys.start(hotkeys)
+        started = cfg.global_hotkeys_enabled and self._global_hotkeys.start(
+            hotkeys, repeat=frozenset({"next_slot", "prev_slot"}))
         self._global_hotkeys_started = started
         if started:
             return

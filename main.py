@@ -8,6 +8,7 @@ import app_logging
 import app_paths
 import config
 from ui.main_window import MainWindow
+from ui.title_bar import TitleBarStyler
 
 _CA_BUNDLE_PATHS = (
     "/etc/ssl/certs/ca-certificates.crt",  # Debian/Ubuntu/Arch/SteamOS
@@ -65,6 +66,9 @@ def main() -> None:
         if not icon.isNull():
             break
     app.setWindowIcon(icon)
+    # Dark title bars (Windows only); the filter must stay referenced for the app's lifetime.
+    title_bar_styler = TitleBarStyler(app)
+    app.installEventFilter(title_bar_styler)
 
     font = app.font()
     font.setPointSize(10)
