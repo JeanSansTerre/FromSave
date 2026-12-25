@@ -35,6 +35,7 @@ class Config:
     window_width: int = 0
     window_height: int = 0
     check_updates_on_startup: bool = True
+    get_test_builds: bool = False
     hotkey_toggle_overlay: str = "Ins"
     overlay_hotkey_import: str = "F5"
     overlay_hotkey_load: str = "F9"

@@ -25,6 +25,7 @@ logger = logging.getLogger(__name__)
 
 REPO = "JeanSansTerre/fromsave"
 API_URL = f"https://api.github.com/repos/{REPO}/releases"
+TEST_TAG = "latest-test"  # pre-release replaced by every push to main
 ASSET_NAME_WINDOWS = "FromSave.zip"
 ASSET_NAME_LINUX = "FromSave-linux.zip"
 _USER_AGENT = "FromSave-Manager-Updater"
@@ -55,8 +56,19 @@ def is_newer(remote_version: str, local_version: str = __version__) -> bool:
     return _version_tuple(remote_version) > _version_tuple(local_version)
 
 
-def check_latest_release(timeout: float = 10.0) -> Optional[UpdateInfo]:
-    """Return info on the newest GitHub release if it's newer than this build, else None."""
+def _release_version(release: dict) -> str:
+    """The release's version: its tag or, for the rolling test build, the one in its title."""
+    if release["tag_name"] == TEST_TAG:
+        match = re.search(r"\((\d[^)]*)\)", release.get("name") or "")
+        return match.group(1) if match else ""
+    return release["tag_name"]
+
+
+def check_latest_release(test_builds: bool = False, timeout: float = 10.0) -> Optional[UpdateInfo]:
+    """Return info on the newest GitHub release if it's newer than this build, else None.
+
+    With test_builds=True, the rolling test build counts as well.
+    """
     req = urllib.request.Request(
         f"{API_URL}?per_page=100",
         headers={"Accept": "application/vnd.github+json", "User-Agent": _USER_AGENT},
@@ -64,26 +76,27 @@ def check_latest_release(timeout: float = 10.0) -> Optional[UpdateInfo]:
     with urllib.request.urlopen(req, timeout=timeout) as resp:
         releases = json.load(resp)
 
-    # GitHub returns releases newest-first.
-    newer = [r for r in releases if r.get("tag_name") and is_newer(r["tag_name"])]
+    newer = [
+        (_release_version(r), r) for r in releases
+        if (test_builds and r["tag_name"] == TEST_TAG) or not r.get("prerelease")
+    ]
+    newer = [(version, r) for version, r in newer if is_newer(version)]
     if not newer:
         return None
+    newer.sort(key=lambda item: _version_tuple(item[0]), reverse=True)
 
-    latest = newer[0]
-    tag = latest["tag_name"]
+    version, latest = newer[0]
 
     asset_name = _asset_name()
     asset = next((a for a in latest.get("assets", []) if a.get("name") == asset_name), None)
     if asset is None:
-        logger.warning("Release %s has no %s asset", tag, asset_name)
+        logger.warning("Release %s has no %s asset", version, asset_name)
         return None
 
-    notes = "\n\n".join(
-        f"{r['tag_name']}\n{(r.get('body') or '').strip()}" for r in newer
-    ).strip()
+    notes = "\n\n".join(f"{v}\n{(r.get('body') or '').strip()}" for v, r in newer).strip()
 
     return UpdateInfo(
-        version=tag,
+        version=version,
         download_url=asset["browser_download_url"],
         size=asset.get("size", 0),
         notes=notes,
@@ -212,12 +225,12 @@ class UpdateChecker(QObject):
     download_ready = Signal(object, object)  # staged_dir: Path, zip_path: Path
     download_failed = Signal(str)
 
-    def start_check(self) -> None:
-        threading.Thread(target=self._run_check, daemon=True).start()
+    def start_check(self, test_builds: bool = False) -> None:
+        threading.Thread(target=self._run_check, args=(test_builds,), daemon=True).start()
 
-    def _run_check(self) -> None:
+    def _run_check(self, test_builds: bool) -> None:
         try:
-            info = check_latest_release()
+            info = check_latest_release(test_builds)
         except (urllib.error.URLError, TimeoutError, ValueError, OSError) as exc:
             logger.warning("Update check failed: %s", exc)
             self.check_failed.emit(str(exc))

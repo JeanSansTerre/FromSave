@@ -1,0 +1,2 @@
+- Folders show in the overlay, with the number of saves inside. Next/previous slot also stops on folders, and Ctrl+Right opens or closes the selected one. You can change the key in Settings.
+- The taskbar icon always shows on Windows.

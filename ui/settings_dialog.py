@@ -76,6 +76,7 @@ class SettingsDialog(QDialog):
         self.setWindowTitle("Settings")
         self.setMinimumWidth(620)
         self.setMaximumHeight(700)
+        self._live_cfg = cfg
         self._cfg = dataclasses.replace(cfg)
         self._checkboxes: dict[str, QCheckBox] = {}
         self._hotkey_edits: dict[str, QKeySequenceEdit] = {}
@@ -198,6 +199,14 @@ class SettingsDialog(QDialog):
         box_layout.addLayout(row)
         self._add_checkbox(box_layout, "check_updates_on_startup",
                            "Automatically check for updates when opening")
+        self._test_builds = QCheckBox("Get test builds")
+        self._test_builds.setToolTip(
+            "Also offers the newest test build, made after every change and before it is released.\n"
+            "Your saves and settings are kept."
+        )
+        self._test_builds.setChecked(self._cfg.get_test_builds)
+        self._test_builds.toggled.connect(self._on_test_builds_toggled)
+        box_layout.addWidget(self._test_builds)
         return box
 
     def _build_overlay_box(self) -> QGroupBox:
@@ -364,9 +373,15 @@ class SettingsDialog(QDialog):
             setattr(self._cfg, field, value)
         self.accept()
 
+    def _on_test_builds_toggled(self, checked: bool) -> None:
+        """Saved right away: installing an update restarts the app without going through Save."""
+        self._cfg.get_test_builds = checked
+        self._live_cfg.get_test_builds = checked
+        config.save_config(self._live_cfg)
+
     def _on_check_updates(self) -> None:
         self._check_updates_btn.setEnabled(False)
-        self._update_flow.start()
+        self._update_flow.start(self._cfg.get_test_builds)
 
     @property
     def result_config(self) -> config.Config:

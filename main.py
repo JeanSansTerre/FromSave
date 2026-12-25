@@ -1,4 +1,5 @@
 import ctypes
+import logging
 import os
 import sys
 from PySide6.QtGui import QIcon
@@ -7,6 +8,7 @@ from PySide6.QtCore import Qt, QTimer
 import app_logging
 import app_paths
 import config
+import storage
 from ui.main_window import MainWindow
 from ui.title_bar import TitleBarStyler
 
@@ -37,6 +39,29 @@ def _fix_helper_permissions() -> None:
     helper = app_paths.bundled_dir() / "PySide6" / "Qt" / "libexec" / "QtWebEngineProcess"
     if helper.exists() and not os.access(helper, os.X_OK):
         os.chmod(helper, 0o755)
+
+
+def _self_check(app: QApplication) -> int:
+    """Open the main window, confirm the predefined games are listed, and return an exit code.
+
+    The build workflow runs this (--self-check) on every build before offering it for download.
+    """
+    logger = logging.getLogger(__name__)
+    try:
+        window = MainWindow(check_updates=False)
+        window.show()
+        for _ in range(20):
+            app.processEvents()
+        listed = {window.game_combo.itemText(i) for i in range(window.game_combo.count())}
+        missing = sorted(set(storage.BUNDLED_GAMES) - listed)
+        if missing:
+            raise RuntimeError(f"Predefined games not listed: {', '.join(missing)}")
+        window.close()
+    except Exception:
+        logger.exception("Self-check failed")
+        return 1
+    logger.info("Self-check passed: %d predefined games listed", len(storage.BUNDLED_GAMES))
+    return 0
 
 
 def main() -> None:
@@ -75,6 +100,9 @@ def main() -> None:
     font = app.font()
     font.setPointSize(10)
     app.setFont(font)
+
+    if "--self-check" in sys.argv:
+        sys.exit(_self_check(app))
 
     window = MainWindow()
     window.setWindowIcon(icon)

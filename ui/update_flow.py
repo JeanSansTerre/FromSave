@@ -31,9 +31,9 @@ class UpdateFlow(QObject):
         self._checker.download_ready.connect(self._on_download_ready)
         self._checker.download_failed.connect(self._on_download_failed)
 
-    def start(self) -> None:
+    def start(self, test_builds: bool = False) -> None:
         self.status_changed.emit("Checking for updates…")
-        self._checker.start_check()
+        self._checker.start_check(test_builds)
 
     def _on_check_failed(self, message: str) -> None:
         self.status_changed.emit("Update check failed.")

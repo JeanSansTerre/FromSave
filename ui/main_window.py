@@ -73,7 +73,7 @@ def _set_combo_items(combo: QComboBox, items: list[str], select: str = "") -> No
 
 
 class MainWindow(QMainWindow):
-    def __init__(self) -> None:
+    def __init__(self, check_updates: bool = True) -> None:
         super().__init__()
         self.setWindowTitle("FromSave Manager")
 
@@ -159,8 +159,8 @@ class MainWindow(QMainWindow):
         self._apply_overlay_toggle_hotkey()
         QTimer.singleShot(0, self._prompt_unconfigured_games)
         self._startup_update = UpdateFlow(self, quiet=True)
-        if self._config.check_updates_on_startup:
-            QTimer.singleShot(0, self._startup_update.start)
+        if check_updates and self._config.check_updates_on_startup:
+            QTimer.singleShot(0, lambda: self._startup_update.start(self._config.get_test_builds))
 
     # UI construction
 

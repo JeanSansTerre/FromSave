@@ -169,12 +169,11 @@ The details panel (slot name, notes, video link, and game info) is hidden by def
 
 ## Checking for updates
 
-Updates are fetched from the GitHub **Releases** of `JeanSansTerre/fromsave` (a release needs the `FromSave.zip` / `FromSave-linux.zip` file attached, and a version tag higher than the one in `version.py`). Committing code to the repository alone does not make an update available.
-
 FromSave can check GitHub for newer releases and update itself in place.
 
 - Click **Check for Updates** in Settings to check manually, or enable **Automatically check for updates when opening** to check on every launch.
-- If an update is found, downloading and applying it replaces the app files and restarts FromSave automatically.
+- If an update is found, downloading and applying it replaces the app files and restarts FromSave automatically. Your saves and settings are kept.
+- Tick **Get test builds** in Settings to also be offered the newest test build, before it is released.
 
 ## Adding a new game
 
