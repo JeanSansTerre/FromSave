@@ -67,7 +67,7 @@ def main() -> None:
             break
     app.setWindowIcon(icon)
     # Dark title bars (Windows only); the filter must stay referenced for the app's lifetime.
-    title_bar_styler = TitleBarStyler(app)
+    title_bar_styler = TitleBarStyler(app, str(app_paths.bundled_dir() / "fromsave.ico"))
     app.installEventFilter(title_bar_styler)
 
     font = app.font()
