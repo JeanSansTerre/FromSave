@@ -40,7 +40,9 @@ def _fix_helper_permissions() -> None:
 
 
 def main() -> None:
-    if sys.platform == "win32":
+    # Only when run from source: the custom ID stops Windows from showing Python's icon. The
+    # built .exe has its own icon, which Windows only falls back on if no custom ID is set.
+    if sys.platform == "win32" and not getattr(sys, "frozen", False):
         ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("FromSave.Manager")
     _configure_ssl_certs()
     _fix_helper_permissions()
