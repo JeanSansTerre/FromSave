@@ -81,7 +81,7 @@ class OverlayWindow(QWidget):
                 | Qt.WindowType.WindowStaysOnTopHint
             )
         self.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose, False)
-        self.setFixedSize(260, 250)
+        self.setFixedSize(260, 238)
         self.setStyleSheet(
             "OverlayWindow { background: #17171d; border: 1px solid #3a3a46; border-radius: 8px; }"
         )
@@ -120,7 +120,7 @@ class OverlayWindow(QWidget):
         self._hotkeys_lbl = QLabel("")
         self._hotkeys_lbl.setStyleSheet(_HOTKEYS_STYLE)
         self._hotkeys_lbl.setWordWrap(True)
-        self._hotkeys_lbl.setMinimumHeight(48)  # room for four lines of key hints
+        self._hotkeys_lbl.setMinimumHeight(36)  # room for three lines of key hints
         self._hotkeys_lbl.setAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignBottom)
         layout.addWidget(self._hotkeys_lbl)
 

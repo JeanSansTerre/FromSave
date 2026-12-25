@@ -43,8 +43,7 @@ class Config:
     overlay_hotkey_ro_toggle: str = "F6"
     overlay_hotkey_next_slot: str = "Ctrl+Down"
     overlay_hotkey_prev_slot: str = "Ctrl+Up"
-    overlay_hotkey_open_folder: str = "Ctrl+Right"
-    overlay_hotkey_close_folder: str = "Ctrl+Left"
+    overlay_hotkey_toggle_folder: str = "Ctrl+Right"
     overlay_opacity: float = 0.85
     overlay_pos_x: int = -1
     overlay_pos_y: int = -1

@@ -150,8 +150,7 @@ class MainWindow(QMainWindow):
             # The overlay has no mouse, so its next/previous also stop on folders.
             "next_slot": lambda: self._step_row(1),
             "prev_slot": lambda: self._step_row(-1),
-            "open_folder": self._open_selected_folder,
-            "close_folder": self._close_selected_folder,
+            "toggle_folder": self._toggle_selected_folder,
         }
 
         self._load_data(self._config.last_game, self._config.last_profile, self._config.last_slot)
@@ -738,16 +737,11 @@ class MainWindow(QMainWindow):
         if 0 <= row < len(self._rows):
             self.slot_list.setCurrentRow(row)
 
-    def _open_selected_folder(self) -> None:
+    def _toggle_selected_folder(self) -> None:
+        """Open or close the selected folder; on a save, close the folder it is in."""
         entry = self._selected_entry()
         if isinstance(entry, storage.SaveFolder):
-            self._set_folder_open(entry.name, True)
-
-    def _close_selected_folder(self) -> None:
-        """Close the selected folder, or the one the selected save is in."""
-        entry = self._selected_entry()
-        if isinstance(entry, storage.SaveFolder):
-            self._set_folder_open(entry.name, False)
+            self._set_folder_open(entry.name, self._folder_key(entry.name) in self._collapsed)
         elif entry is not None and entry.folder:
             self._set_folder_open(entry.folder, False)
 
@@ -1945,8 +1939,7 @@ class MainWindow(QMainWindow):
             "ro_toggle": cfg.overlay_hotkey_ro_toggle,
             "next_slot": cfg.overlay_hotkey_next_slot,
             "prev_slot": cfg.overlay_hotkey_prev_slot,
-            "open_folder": cfg.overlay_hotkey_open_folder,
-            "close_folder": cfg.overlay_hotkey_close_folder,
+            "toggle_folder": cfg.overlay_hotkey_toggle_folder,
         }
 
     def _apply_overlay_toggle_hotkey(self) -> None:
@@ -2007,11 +2000,8 @@ class MainWindow(QMainWindow):
             nav.append(f"{next_hk} ▼")
         if nav:
             parts.append(" ".join(nav))
-        if self._folders:
-            if cfg.overlay_hotkey_open_folder:
-                parts.append(f"Open folder {_hotkey_label(cfg.overlay_hotkey_open_folder)}")
-            if cfg.overlay_hotkey_close_folder:
-                parts.append(f"Close folder {_hotkey_label(cfg.overlay_hotkey_close_folder)}")
+        if self._folders and cfg.overlay_hotkey_toggle_folder:
+            parts.append(f"Folder {_hotkey_label(cfg.overlay_hotkey_toggle_folder)}")
 
         if cfg.hotkey_toggle_overlay:
             parts.append(f"Hide {_hotkey_label(cfg.hotkey_toggle_overlay)}")

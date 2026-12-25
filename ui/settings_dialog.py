@@ -34,8 +34,7 @@ _OVERLAY_HOTKEYS = (
     ("overlay_hotkey_ro_toggle", "Practice Mode"),
     ("overlay_hotkey_next_slot", "Next slot"),
     ("overlay_hotkey_prev_slot", "Previous slot"),
-    ("overlay_hotkey_open_folder", "Open folder"),
-    ("overlay_hotkey_close_folder", "Close folder"),
+    ("overlay_hotkey_toggle_folder", "Open/close folder"),
 )
 
 

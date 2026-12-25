@@ -150,7 +150,7 @@ Under **Settings > Hotkeys** you can bind keys for Import save, Load save, Repla
 
 A separate **Overlay** can be shown over the game (default hotkey: **Insert**) with its own independent set of hotkeys, active only while the overlay is visible. It's a small, draggable, semi-transparent panel showing the current game, profile, and nearby slots, plus its own opacity slider in Settings.
 
-Folders show up in the overlay too, with an arrow and the number of saves inside. Next/Previous slot (**Ctrl+Down** / **Ctrl+Up**) also stops on folders, **Ctrl+Right** opens the selected folder, and **Ctrl+Left** closes it (or the folder the selected save is in). These keys can be changed in Settings.
+Folders show up in the overlay too, with an arrow and the number of saves inside. Next/Previous slot (**Ctrl+Down** / **Ctrl+Up**) also stops on folders, and **Ctrl+Right** opens or closes the selected folder (on a save, it closes the folder the save is in). These keys can be changed in Settings.
 
 > **Note:** The overlay will probably not work with games running in exclusive fullscreen mode. If possible, try using **borderless fullscreen/windowed mode** instead.
 
