@@ -26,7 +26,7 @@ import storage
 from hotkeys import GlobalHotkeyListener, GlobalTextInputListener, is_wayland_session
 from ui.add_game_dialog import AddGameDialog
 from ui.configure_game_dialog import ConfigureGameDialog
-from ui.overlay_window import OverlayWindow
+from ui.overlay_window import OverlayRow, OverlayWindow
 from ui.profiles_dialog import ProfilesDialog
 from ui.save_path_widgets import split_paths
 from ui.settings_dialog import SettingsDialog
@@ -147,6 +147,11 @@ class MainWindow(QMainWindow):
             **self._main_actions,
             "import": self._on_overlay_import_triggered,
             "rename": self._begin_overlay_rename,
+            # The overlay has no mouse, so its next/previous also stop on folders.
+            "next_slot": lambda: self._step_row(1),
+            "prev_slot": lambda: self._step_row(-1),
+            "open_folder": self._open_selected_folder,
+            "close_folder": self._close_selected_folder,
         }
 
         self._load_data(self._config.last_game, self._config.last_profile, self._config.last_slot)
@@ -709,7 +714,11 @@ class MainWindow(QMainWindow):
         return entry if isinstance(entry, storage.SaveSlot) else None
 
     def _no_slot_text(self) -> str:
-        return "Select a single slot first." if self._multi_selected() else "No slot selected."
+        if self._multi_selected():
+            return "Select a single slot first."
+        if isinstance(self._selected_entry(), storage.SaveFolder):
+            return "That's a folder. Select a save first."
+        return "No slot selected."
 
     def _select_next_slot(self) -> None:
         for row in range(self.slot_list.currentRow() + 1, len(self._rows)):
@@ -722,6 +731,36 @@ class MainWindow(QMainWindow):
             if isinstance(self._rows[row], storage.SaveSlot):
                 self.slot_list.setCurrentRow(row)
                 return
+
+    def _step_row(self, delta: int) -> None:
+        """Move the selection one row up or down, stopping on folders as well as slots."""
+        row = self.slot_list.currentRow() + delta
+        if 0 <= row < len(self._rows):
+            self.slot_list.setCurrentRow(row)
+
+    def _open_selected_folder(self) -> None:
+        entry = self._selected_entry()
+        if isinstance(entry, storage.SaveFolder):
+            self._set_folder_open(entry.name, True)
+
+    def _close_selected_folder(self) -> None:
+        """Close the selected folder, or the one the selected save is in."""
+        entry = self._selected_entry()
+        if isinstance(entry, storage.SaveFolder):
+            self._set_folder_open(entry.name, False)
+        elif entry is not None and entry.folder:
+            self._set_folder_open(entry.folder, False)
+
+    def _set_folder_open(self, name: str, is_open: bool) -> None:
+        """Open or close a folder and select it."""
+        key = self._folder_key(name)
+        if is_open == (key not in self._collapsed):
+            return  # already the way it was asked for
+        if is_open:
+            self._collapsed.discard(key)
+        else:
+            self._collapsed.add(key)
+        self._populate_list(select_folder=name)
 
     # Event handlers
 
@@ -1426,9 +1465,12 @@ class MainWindow(QMainWindow):
         return False
 
     def _begin_overlay_rename(self) -> None:
-        if slot := self._selected_slot():
-            self._overlay_text_mode = "rename"
-            self._begin_overlay_text_entry(slot.name)
+        slot = self._selected_slot()
+        if slot is None:
+            self._notify(self._no_slot_text())
+            return
+        self._overlay_text_mode = "rename"
+        self._begin_overlay_text_entry(slot.name)
 
     def _on_overlay_import_triggered(self) -> None:
         """Import directly when auto-naming, otherwise ask for the name in the overlay."""
@@ -1566,13 +1608,9 @@ class MainWindow(QMainWindow):
         entry = item.data(Qt.UserRole)
         if not isinstance(entry, storage.SaveFolder):
             return
-        key = self._folder_key(entry.name)
-        if key in self._collapsed:
-            self._collapsed.discard(key)
-        else:
-            self._collapsed.add(key)
-        # Rebuild after the click has finished, since it replaces the clicked row.
-        QTimer.singleShot(0, lambda: self._populate_list(select_folder=entry.name))
+        is_open = self._folder_key(entry.name) not in self._collapsed
+        # Wait until the click has finished, since rebuilding replaces the clicked row.
+        QTimer.singleShot(0, lambda: self._set_folder_open(entry.name, not is_open))
 
     def _on_rename_folder(self, folder: storage.SaveFolder) -> None:
         name, ok = ask_text(self, "Rename folder", "New name:", folder.name)
@@ -1907,6 +1945,8 @@ class MainWindow(QMainWindow):
             "ro_toggle": cfg.overlay_hotkey_ro_toggle,
             "next_slot": cfg.overlay_hotkey_next_slot,
             "prev_slot": cfg.overlay_hotkey_prev_slot,
+            "open_folder": cfg.overlay_hotkey_open_folder,
+            "close_folder": cfg.overlay_hotkey_close_folder,
         }
 
     def _apply_overlay_toggle_hotkey(self) -> None:
@@ -1967,21 +2007,31 @@ class MainWindow(QMainWindow):
             nav.append(f"{next_hk} ▼")
         if nav:
             parts.append(" ".join(nav))
+        if self._folders:
+            if cfg.overlay_hotkey_open_folder:
+                parts.append(f"Open folder {_hotkey_label(cfg.overlay_hotkey_open_folder)}")
+            if cfg.overlay_hotkey_close_folder:
+                parts.append(f"Close folder {_hotkey_label(cfg.overlay_hotkey_close_folder)}")
 
         if cfg.hotkey_toggle_overlay:
             parts.append(f"Hide {_hotkey_label(cfg.hotkey_toggle_overlay)}")
-        return "   ".join(parts)
+        # Non-breaking spaces keep each action and its key on the same line.
+        return "   ".join(p.replace(" ", "\u00a0") for p in parts)
 
     def _refresh_overlay(self) -> None:
         if not self._overlay.isVisible():
             return
-        slots = self._visible_slots()
-        current = self._selected_slot()
+        rows = [
+            OverlayRow(e.name, is_folder=True, count=len(e.slots),
+                       expanded=self._folder_key(e.name) not in self._collapsed)
+            if isinstance(e, storage.SaveFolder) else OverlayRow(e.name, folder=e.folder)
+            for e in self._rows
+        ]
         self._overlay.update_content(
             game=self.game_combo.currentText(),
             profile=self.profile_combo.currentText(),
-            slot_names=[s.name for s in slots],
-            current_row=slots.index(current) if current in slots else -1,
+            rows=rows,
+            current_row=self.slot_list.currentRow() if self._selected_entry() else -1,
             hotkeys_line=self._overlay_hotkeys_line(),
         )
 

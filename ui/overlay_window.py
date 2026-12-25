@@ -1,4 +1,5 @@
 import sys
+from dataclasses import dataclass
 from typing import Callable, Optional
 
 from PySide6.QtCore import Qt, QPoint, QTimer
@@ -14,7 +15,27 @@ _CURRENT_SLOT_STYLE = (
     "color: #ffffff; font-size: 12px; font-weight: 600; "
     "background: rgba(255,255,255,0.08); border-radius: 4px;"
 )
+_FOLDER_STYLE = "color: #d9b978; font-size: 11px; font-weight: 600; background: transparent;"
+_CURRENT_FOLDER_STYLE = (
+    "color: #f3cf85; font-size: 12px; font-weight: 600; "
+    "background: rgba(255,255,255,0.08); border-radius: 4px;"
+)
 _MESSAGE_DURATION_MS = 2500
+
+
+@dataclass(frozen=True)
+class OverlayRow:
+    """One line of the overlay's list: a folder, or a save (indented when inside a folder)."""
+    name: str
+    is_folder: bool = False
+    expanded: bool = False
+    count: int = 0  # saves in the folder
+    folder: str = ""  # the folder a save is in
+
+    def text(self) -> str:
+        if self.is_folder:
+            return f"{'▾' if self.expanded else '▸'} {self.name}  ({self.count})"
+        return f"{'       ' if self.folder else ''}{self.name}"
 
 
 def _slot_window(total: int, current_row: int, max_count: int = _SLOT_ROWS) -> range:
@@ -60,7 +81,7 @@ class OverlayWindow(QWidget):
                 | Qt.WindowType.WindowStaysOnTopHint
             )
         self.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose, False)
-        self.setFixedSize(260, 222)
+        self.setFixedSize(260, 250)
         self.setStyleSheet(
             "OverlayWindow { background: #17171d; border: 1px solid #3a3a46; border-radius: 8px; }"
         )
@@ -99,6 +120,8 @@ class OverlayWindow(QWidget):
         self._hotkeys_lbl = QLabel("")
         self._hotkeys_lbl.setStyleSheet(_HOTKEYS_STYLE)
         self._hotkeys_lbl.setWordWrap(True)
+        self._hotkeys_lbl.setMinimumHeight(48)  # room for four lines of key hints
+        self._hotkeys_lbl.setAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignBottom)
         layout.addWidget(self._hotkeys_lbl)
 
         self._rename_edit = QLineEdit()
@@ -140,27 +163,29 @@ class OverlayWindow(QWidget):
         self._hotkeys_lbl.setStyleSheet(_HOTKEYS_STYLE)
 
     def update_content(
-        self, game: str, profile: str, slot_names: list[str], current_row: int,
+        self, game: str, profile: str, rows: list[OverlayRow], current_row: int,
         hotkeys_line: str = "",
     ) -> None:
         self._game_lbl.setText(game or "No game selected")
-        self._profile_lbl.setText(profile)
+        # Name the folder too: its own line may have scrolled out of view.
+        folder = rows[current_row].folder if 0 <= current_row < len(rows) else ""
+        self._profile_lbl.setText(f"{profile}  ›  {folder}" if folder else profile)
 
-        window = list(_slot_window(len(slot_names), current_row))
+        window = list(_slot_window(len(rows), current_row))
         for i, lbl in enumerate(self._slot_lbls):
             if i >= len(window):
                 lbl.setText("")
                 lbl.setStyleSheet("background: transparent;")
                 continue
             idx = window[i]
-            if idx == current_row:
-                lbl.setText(f"▸ {slot_names[idx]}")
-                lbl.setStyleSheet(_CURRENT_SLOT_STYLE)
+            row, current = rows[idx], idx == current_row
+            lbl.setText(row.text())
+            if row.is_folder:
+                lbl.setStyleSheet(_CURRENT_FOLDER_STYLE if current else _FOLDER_STYLE)
             else:
-                lbl.setText(f"   {slot_names[idx]}")
-                lbl.setStyleSheet(_SLOT_STYLE)
+                lbl.setStyleSheet(_CURRENT_SLOT_STYLE if current else _SLOT_STYLE)
 
-        if not slot_names:
+        if not rows:
             self._slot_lbls[0].setText("No slot selected")
             self._slot_lbls[0].setStyleSheet(_SLOT_STYLE)
 
